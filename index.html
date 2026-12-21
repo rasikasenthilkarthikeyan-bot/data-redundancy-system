@@ -112,8 +112,8 @@ th{background:var(--lav);font-weight:600}
 <input id="file" type="file" accept=".xlsx,.xls,.csv,.txt,text/csv,text/plain">
 <div id="shWrap" hidden><label for="sheet">Sheet to check</label><select id="sheet"></select></div>
 <p class="mu" id="istat" role="status" style="margin:8px 0 0"></p>
-<label for="bulk">Or copy the rows from Excel or Google Sheets and paste here (columns: name, email, phone)</label>
-<textarea id="bulk" placeholder="Meera Nair, meera.nair@example.com, 9811122233"></textarea>
+<label for="bulk">Or copy the rows with column headers from Excel or Google Sheets and paste here</label>
+<textarea id="bulk" placeholder="Name&#9;Email&#9;Phone&#10;Meera Nair&#9;meera.nair@example.com&#9;9811122233"></textarea>
 <p class="err" id="ierr" role="alert"></p>
 <div class="row" style="margin-top:6px"><button type="button" id="runBulk">Submit</button><button type="button" class="sec" id="clr">Clear</button></div>
 </section>
@@ -135,13 +135,13 @@ th{background:var(--lav);font-weight:600}
 
 <section class="panel" aria-labelledby="h-q">
 <h3 id="h-q">Review queue</h3>
-<p class="mu">False positives have a similar name to an existing record but a new email and phone. Verify to keep them, or reject them.</p>
+<p class="mu">False positives closely resemble an existing record but differ slightly in values. Verify to keep them, or reject them.</p>
 <div id="queue"></div>
 </section>
 
 <section class="panel" aria-labelledby="h-db">
 <h3 id="h-db">Database</h3>
-<div class="scroll"><table><thead><tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Phone</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="scroll"><table><thead><tr id="dbHead"></tr></thead><tbody id="rows"></tbody></table></div>
 </section>
 
 <div class="row"><button id="again" type="button">Add more records</button><button class="sec" id="reset" type="button">Delete all my records</button></div>
@@ -163,7 +163,7 @@ var EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 var configured=SUPABASE_URL.indexOf('YOUR_')!==0&&SUPABASE_KEY.indexOf('YOUR_')!==0;
 var sb=null;try{if(configured)sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY)}catch(e){}
 var S={db:[],st:{sub:0,add:0,red:0,fp:0},last:null};
-function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function lock(on){Array.prototype.forEach.call(document.querySelectorAll('button'),function(b){b.disabled=on})}
 function banner(t){$('banner').textContent=t||'';$('banner').hidden=!t}
 function say(t,ok){var e=$('err');e.textContent=t;e.className=ok?'err okmsg':'err'}
@@ -174,11 +174,66 @@ function mode2(m){$('mOne').setAttribute('aria-pressed',m==='one');$('mImp').set
 $('mOne').onclick=function(){mode2('one')};$('mImp').onclick=function(){mode2('imp')};
 $('again').onclick=function(){go('add')};
 
+/* ---------- dynamic data helpers ---------- */
+function getPayload(row){
+  if(row&&row.data&&typeof row.data==='object'&&!Array.isArray(row.data))return row.data;
+  var out={},k;
+  if(row&&typeof row==='object'){
+    for(k in row){
+      if(k!=='id'&&k!=='created_at'&&k!=='data'&&k!=='status'&&k!=='note')out[k]=row[k];
+    }
+  }
+  return out;
+}
+function getStatus(row){
+  var d=getPayload(row);
+  return row.status||d._status||'verified';
+}
+function getNote(row){
+  var d=getPayload(row);
+  return row.note||d._note||'';
+}
+function cleanFields(obj){
+  var out={},k,v,hasVal=false;
+  for(k in obj){
+    var key=String(k||'').trim();
+    if(!key||key.charAt(0)==='_')continue;
+    v=obj[k]==null?'':String(obj[k]).trim();
+    out[key]=v;
+    if(v!=='')hasVal=true;
+  }
+  return hasVal?out:null;
+}
+function collectKeys(items){
+  var keys=[],seen={},i,k;
+  items.forEach(function(obj){
+    if(!obj||typeof obj!=='object')return;
+    for(k in obj){
+      if(!seen[k]&&k.charAt(0)!=='_'){seen[k]=true;keys.push(k)}
+    }
+  });
+  return keys;
+}
+function summaryText(obj){
+  var parts=[],k;
+  for(k in obj){
+    if(obj[k]!=='')parts.push(k+': '+obj[k]);
+  }
+  return parts.join(', ')||'(empty)';
+}
+
 /* ---------- Supabase data ---------- */
-async function loadDB(){var all=[],from=0,r;
-for(;;){r=await sb.from('records').select('*').order('id',{ascending:true}).range(from,from+999);
-if(r.error)throw r.error;all=all.concat(r.data);if(r.data.length<1000)break;from+=1000}
-S.db=all}
+async function loadDB(){
+  var all=[],from=0,r;
+  for(;;){
+    r=await sb.from('records').select('*').order('id',{ascending:true}).range(from,from+999);
+    if(r.error)throw r.error;
+    all=all.concat(r.data||[]);
+    if(!r.data||r.data.length<1000)break;
+    from+=1000;
+  }
+  S.db=all;
+}
 
 /* ---------- login (Supabase Auth) ---------- */
 var mode='in';
@@ -202,84 +257,127 @@ $('login').hidden=true;$('app').hidden=false;$('who').textContent=user.email;$('
 $('out').onclick=async function(){try{await sb.auth.signOut()}catch(e){}
 S={db:[],st:{sub:0,add:0,red:0,fp:0},last:null};$('app').hidden=true;$('login').hidden=false;$('user').value='';setMode('in');$('user').focus()};
 
-/* ---------- duplicate detection ---------- */
-var nN=function(s){return s.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu,'').replace(/\s+/g,' ')};
-var eN=function(s){return s.trim().toLowerCase()};
-var pN=function(s){var d=s.replace(/\D/g,'');if(d.length===12&&d.slice(0,2)==='91')d=d.slice(2);else if(d.length===11&&d[0]==='0')d=d.slice(1);return d};
+/* ---------- dynamic duplicate detection ---------- */
+var nV=function(s){return String(s==null?'':s).trim().toLowerCase().replace(/\s+/g,' ')};
 function lev(a,b){var m=a.length,n=b.length,d=[],i,j;for(i=0;i<=m;i++){d[i]=[i]}for(j=1;j<=n;j++)d[0][j]=j;for(i=1;i<=m;i++)for(j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[m][n]}
 function sim(a,b){var L=Math.max(a.length,b.length);return L?1-lev(a,b)/L:1}
-function validate(r){if(!r.name.trim())return'Enter a full name.';if(!EMAIL.test(r.email.trim()))return'Enter a valid email, like name@example.com.';if(!/^\d{10}$/.test(pN(r.phone)))return'Enter a phone number with 10 digits.';return''}
+function canonObj(obj){
+  var keys=Object.keys(obj).sort();
+  return keys.map(function(k){return nV(k)+'='+nV(obj[k])}).join('|');
+}
+function validateDynamic(obj){
+  var clean=cleanFields(obj);
+  if(!clean)return'Enter at least one non-empty field.';
+  return'';
+}
 function idl(m){return typeof m.id==='number'?'record #'+m.id:m.id}
-function classify(r){var e=eN(r.email),p=pN(r.phone),n=nN(r.name),fp=null,i,x;
-for(i=0;i<S.db.length;i++){x=S.db[i];
-if(eN(x.email)===e||x.phone===p){var d=eN(x.email)===e&&x.phone===p&&nN(x.name)===n;return{t:'r',d:d,m:x,why:d?'This exact record already exists.':eN(x.email)===e?'This email already exists.':'This phone number already exists.'}}}
-for(i=0;i<S.db.length;i++){x=S.db[i];var s=sim(n,nN(x.name));if(s>=.8&&(!fp||s>fp.s))fp={t:'f',m:x,s:s,why:'The name is '+Math.round(s*100)+'% similar to an existing record, but the email and phone are new.'}}
-return fp||{t:'u'}}
+function classifyDynamic(obj){
+  var cNew=canonObj(obj),fp=null,i,x,xd,cOld,s;
+  for(i=0;i<S.db.length;i++){
+    x=S.db[i];
+    xd=getPayload(x);
+    cOld=canonObj(xd);
+    if(cOld===cNew){
+      return{t:'r',d:true,m:x,why:'This exact record already exists.'};
+    }
+    s=sim(cNew,cOld);
+    if(s>=0.85&&(!fp||s>fp.s)){
+      fp={t:'f',m:x,s:s,why:'Values are '+Math.round(s*100)+'% similar to an existing record.'};
+    }
+  }
+  return fp||{t:'u'};
+}
 
 /* ---------- submit: check every row, then save to Supabase ---------- */
 async function batch(list){lock(true);
 try{var L={n:0,a:0,dp:0,r:0,f:0,bad:0,rows:[]},add=[];
-list.forEach(function(rec){L.n++;var er=validate(rec),c,cl;
-if(er){L.bad++;L.rows.push({n:L.n,rec:rec,t:'x',why:er});return}
-S.st.sub++;c=classify(rec);
-if(c.t==='r'){S.st.red++;if(c.d)L.dp++;else L.r++;L.rows.push({n:L.n,rec:rec,t:c.d?'d':'r',why:c.why+' Matches '+idl(c.m)+' ('+c.m.name+').'});return}
-cl={name:rec.name.trim(),email:eN(rec.email),phone:pN(rec.phone)};
-if(c.t==='f'){S.st.fp++;L.f++;cl.status='pending';cl.note='Similar to '+c.m.name+' ('+idl(c.m)+')';L.rows.push({n:L.n,rec:rec,t:'f',why:c.why+' Closest: '+idl(c.m)+' ('+c.m.name+'). Waiting in the review queue.'})}
-else{cl.status='verified';L.a++;L.rows.push({n:L.n,rec:rec,t:'u',why:'Saved to the database.'})}
-add.push({row:L.rows.length-1,rec:cl});
-S.db.push({id:'row '+L.n+' of this import',name:cl.name,email:cl.email,phone:cl.phone,status:cl.status})});
-if(add.length){var r=await sb.from('records').insert(add.map(function(a){return a.rec}));
-if(r.error){for(var i=0;i<add.length;i++){var r1=await sb.from('records').insert(add[i].rec);
-if(r1.error){var w=L.rows[add[i].row];if(w.t==='u')L.a--;else L.f--;w.t='r';L.r++;w.why='Not saved: '+(r1.error.code==='23505'?'the database already has this email or phone.':r1.error.message)}}}}
+list.forEach(function(rawRec){
+  L.n++;
+  var rec=cleanFields(rawRec)||{};
+  var er=validateDynamic(rec),c,payload,status,note;
+  if(er){L.bad++;L.rows.push({n:L.n,rec:rec,t:'x',why:er});return}
+  S.st.sub++;c=classifyDynamic(rec);
+  if(c.t==='r'){
+    S.st.red++;if(c.d)L.dp++;else L.r++;
+    L.rows.push({n:L.n,rec:rec,t:c.d?'d':'r',why:c.why+' Matches '+idl(c.m)+' ('+summaryText(getPayload(c.m))+').'});
+    return;
+  }
+  payload=Object.assign({},rec);
+  if(c.t==='f'){
+    S.st.fp++;L.f++;status='pending';note='Similar to '+idl(c.m)+' ('+summaryText(getPayload(c.m))+')';
+    payload._status=status;payload._note=note;
+    L.rows.push({n:L.n,rec:rec,t:'f',why:c.why+' Closest: '+idl(c.m)+'. Waiting in the review queue.'});
+  }else{
+    status='verified';note='';payload._status=status;L.a++;
+    L.rows.push({n:L.n,rec:rec,t:'u',why:'Saved to the database.'});
+  }
+  var dbRow={data:payload};
+  add.push({row:L.rows.length-1,dbRow:dbRow});
+  S.db.push({id:'row '+L.n+' of this import',data:payload,status:status,note:note});
+});
+if(add.length){
+  var r=await sb.from('records').insert(add.map(function(a){return a.dbRow}));
+  if(r.error){
+    for(var i=0;i<add.length;i++){
+      var r1=await sb.from('records').insert(add[i].dbRow);
+      if(r1.error){
+        var w=L.rows[add[i].row];
+        if(w.t==='u')L.a--;else L.f--;
+        w.t='r';L.r++;w.why='Not saved: '+r1.error.message;
+      }
+    }
+  }
+}
 S.st.add+=L.a;await loadDB();S.last=L;render();go('res')}
 catch(x){try{await loadDB()}catch(e){}render();banner('Could not save to Supabase: '+(x.message||x))}
 finally{lock(false)}}
 
 var lab={u:'Unique',d:'Duplicate',r:'Redundant',f:'False positive',x:'Mistake'};
-function rep(L){return'<div class="sum"><div><b>'+L.n+'</b>Rows checked</div><div><b>'+L.a+'</b>Unique, saved</div><div><b>'+L.dp+'</b>Duplicates</div><div><b>'+L.r+'</b>Redundant</div><div><b>'+L.f+'</b>False positives</div><div><b>'+L.bad+'</b>Mistakes</div></div><div class="scroll"><table><thead><tr><th scope="col">Row</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Phone</th><th scope="col">Status</th><th scope="col">Reason</th></tr></thead><tbody>'+L.rows.map(function(x){return'<tr><td>'+x.n+'</td><td>'+esc(x.rec.name)+'</td><td>'+esc(x.rec.email)+'</td><td>'+esc(x.rec.phone)+'</td><td><span class="tag '+(x.t==='x'||x.t==='d'?'r':x.t)+'">'+lab[x.t]+'</span></td><td>'+esc(x.why)+'</td></tr>'}).join('')+'</tbody></table></div>'}
+function rep(L){
+  var rowKeys=collectKeys(L.rows.map(function(x){return x.rec}));
+  var cols=rowKeys.length?rowKeys:['Value'];
+  return'<div class="sum"><div><b>'+L.n+'</b>Rows checked</div><div><b>'+L.a+'</b>Unique, saved</div><div><b>'+L.dp+'</b>Duplicates</div><div><b>'+L.r+'</b>Redundant</div><div><b>'+L.f+'</b>False positives</div><div><b>'+L.bad+'</b>Mistakes</div></div><div class="scroll"><table><thead><tr><th scope="col">Row</th>'+
+    cols.map(function(c){return'<th scope="col">'+esc(c)+'</th>'}).join('')+
+    '<th scope="col">Status</th><th scope="col">Reason</th></tr></thead><tbody>'+
+    L.rows.map(function(x){
+      var vals=rowKeys.length?rowKeys.map(function(c){return'<td>'+esc(x.rec[c]||'')+'</td>'}).join(''):'<td>'+esc(summaryText(x.rec))+'</td>';
+      return'<tr><td>'+x.n+'</td>'+vals+'<td><span class="tag '+(x.t==='x'||x.t==='d'?'r':x.t)+'">'+lab[x.t]+'</span></td><td>'+esc(x.why)+'</td></tr>';
+    }).join('')+'</tbody></table></div>';
+}
 function render(){
-var ok=S.db.filter(function(x){return x.status==='verified'}),q=S.db.filter(function(x){return x.status==='pending'});
-$('sDb').textContent=ok.length;$('sSub').textContent=S.st.sub;$('sRed').textContent=S.st.red;$('sFp').textContent=S.st.fp;
-$('result').innerHTML=S.last?rep(S.last):'<p class="mu">No submission yet.</p>';
-$('rows').innerHTML=ok.map(function(x){return'<tr><td>'+x.id+'</td><td>'+esc(x.name)+'</td><td>'+esc(x.email)+'</td><td>'+esc(x.phone)+'</td></tr>'}).join('')||'<tr><td colspan="4" class="mu">No records yet. Add one or import a sheet.</td></tr>';
-$('queue').innerHTML=q.length?q.map(function(x){return'<div class="card"><b>'+esc(x.name)+'</b>, '+esc(x.email)+', '+esc(x.phone)+'<br><span class="mu">'+esc(x.note||'')+'</span><div class="row" style="margin-top:8px"><button class="sm" data-v="'+x.id+'" type="button">Verify and keep</button><button class="sm sec" data-x="'+x.id+'" type="button">Reject</button></div></div>'}).join(''):'<p class="mu">Nothing to review.</p>'}
+  var ok=S.db.filter(function(x){return getStatus(x)==='verified'});
+  var q=S.db.filter(function(x){return getStatus(x)==='pending'});
+  var payloads=ok.map(function(x){return getPayload(x)});
+  var cols=collectKeys(payloads);
+  $('sDb').textContent=ok.length;$('sSub').textContent=S.st.sub;$('sRed').textContent=S.st.red;$('sFp').textContent=S.st.fp;
+  $('result').innerHTML=S.last?rep(S.last):'<p class="mu">No submission yet.</p>';
+  if(!cols.length){
+    $('dbHead').innerHTML='<th scope="col">ID</th><th scope="col">Data</th>';
+    $('rows').innerHTML=ok.length?ok.map(function(x){return'<tr><td>'+esc(x.id)+'</td><td>'+esc(summaryText(getPayload(x)))+'</td></tr>'}).join(''):'<tr><td colspan="2" class="mu">No records yet. Add one or import a sheet.</td></tr>';
+  }else{
+    $('dbHead').innerHTML='<th scope="col">ID</th>'+cols.map(function(c){return'<th scope="col">'+esc(c)+'</th>'}).join('');
+    $('rows').innerHTML=ok.map(function(x){
+      var p=getPayload(x);
+      return'<tr><td>'+esc(x.id)+'</td>'+cols.map(function(c){return'<td>'+esc(p[c]||'')+'</td>'}).join('')+'</tr>';
+    }).join('');
+  }
+  $('queue').innerHTML=q.length?q.map(function(x){
+    return'<div class="card"><b>'+esc(summaryText(getPayload(x)))+'</b><br><span class="mu">'+esc(getNote(x))+'</span><div class="row" style="margin-top:8px"><button class="sm" data-v="'+esc(x.id)+'" type="button">Verify and keep</button><button class="sm sec" data-x="'+esc(x.id)+'" type="button">Reject</button></div></div>';
+  }).join(''):'<p class="mu">Nothing to review.</p>';
+}
 
 /* ---------- page 2 actions ---------- */
-$('f').addEventListener('submit',function(e){e.preventDefault();var r={name:$('name').value,email:$('email').value,phone:$('phone').value},er=validate(r);
-if(er){$('ferr').textContent=er;return}
-$('ferr').textContent='';$('f').reset();batch([r])});
-function parse(text){var lines=text.split(/\r?\n/).filter(function(l){return l.trim()}),sp=/\t/.test(text)?/\t/:/[,;]/,ix=[0,1,2],hd=false,out=[];
-var hi=lines.findIndex(function(l,i){return i<5&&/name/i.test(l)&&/mail/i.test(l)});
-lines.forEach(function(l,i){if(i<hi)return;var p=l.split(sp).map(function(s){return s.trim()});
-if(i===hi){hd=true;ix=[/name/i,/mail/i,/phone|mobile|contact/i].map(function(re){return p.findIndex(function(s){return re.test(s)})});return}
-if(!hd&&p.length>3&&/^\d{1,6}$/.test(p[0]))p=p.slice(1);
-out.push({name:p[ix[0]]||'',email:p[ix[1]]||'',phone:p[ix[2]]||''})});return out}
-var wb=null;
-function loadSheet(){$('bulk').value=XLSX.utils.sheet_to_csv(wb.Sheets[$('sheet').value],{FS:'\t',blankrows:false})}
-$('sheet').addEventListener('change',function(){if(wb){loadSheet();$('istat').textContent='Sheet “'+$('sheet').value+'” loaded. Click Submit.'}});
-$('file').addEventListener('change',function(){var f=this.files[0];if(!f)return;var fr=new FileReader(),x=/\.xlsx?$/i.test(f.name);wb=null;$('shWrap').hidden=true;$('ierr').textContent='';
-fr.onload=function(){try{
-if(x){if(typeof XLSX==='undefined')throw 0;wb=XLSX.read(fr.result,{type:'array'});$('sheet').innerHTML=wb.SheetNames.map(function(s){return'<option>'+esc(s)+'</option>'}).join('');$('shWrap').hidden=wb.SheetNames.length<2;loadSheet()}
-else $('bulk').value=String(fr.result);
-$('istat').textContent='“'+f.name+'” loaded. Check the rows below, then click Submit.'}catch(e){$('ierr').textContent='That file could not be read. Try .xlsx, .csv or .txt, or paste the rows instead.'}};
-fr.onerror=function(){$('ierr').textContent='That file could not be read.'};
-if(x)fr.readAsArrayBuffer(f);else fr.readAsText(f)});
-$('clr').onclick=function(){$('bulk').value='';$('file').value='';$('istat').textContent='';$('ierr').textContent='';wb=null;$('shWrap').hidden=true};
-$('runBulk').addEventListener('click',function(){var list=parse($('bulk').value);
-if(!list.length){$('ierr').textContent='Choose a file or paste records first.';return}
-$('ierr').textContent='';$('bulk').value='';$('file').value='';$('istat').textContent='';wb=null;$('shWrap').hidden=true;batch(list)});
-
-/* ---------- page 3 actions ---------- */
-$('queue').addEventListener('click',async function(e){var v=e.target.getAttribute('data-v'),x=e.target.getAttribute('data-x');if(v===null&&x===null)return;
-lock(true);try{var r=v!==null?await sb.from('records').update({status:'verified',note:null}).eq('id',v):await sb.from('records').delete().eq('id',x);
-if(r.error)throw r.error;await loadDB();render()}catch(er){banner('Could not update the record: '+er.message)}finally{lock(false)}});
-$('reset').addEventListener('click',async function(){if(!confirm('Delete all your records from the database? This cannot be undone.'))return;
-lock(true);try{var r=await sb.from('records').delete().gt('id',0);if(r.error)throw r.error;S.st={sub:0,add:0,red:0,fp:0};S.last=null;await loadDB();render()}catch(er){banner('Could not delete: '+er.message)}finally{lock(false)}});
-
-/* ---------- start ---------- */
-if(!sb){say('Setup needed: add your Supabase Project URL and publishable key at the top of the script.')}
-else{sb.auth.getSession().then(function(r){if(r.data&&r.data.session)enter(r.data.session.user)}).catch(function(){})}
-})();
-</script>
-</body>
-</html>
+$('f').addEventListener('submit',function(e){
+  e.preventDefault();
+  var r={Name:$('name').value,Email:$('email').value,Phone:$('phone').value};
+  var er=validateDynamic(r);
+  if(er){$('ferr').textContent=er;return}
+  $('ferr').textContent='';$('f').reset();batch([r]);
+});
+function parseDynamic(text){
+  var lines=text.split(/\r?\n/).filter(function(l){return l.trim()});
+  if(!lines.length)return[];
+  var sp=/\t/.test(text)?/\t/:/[,;]/;
+  var rows=lines.map(function(l){return l.split(sp).map(function(s){return s.trim()})});
+  var headers=rows[0].map(function(h,idx){return 
+                                          
