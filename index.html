@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Data Redundancy Removal System</title>
+<style>
+:root{--bg:#fff;--lav:#f4f0fc;--lav2:#e4dcf7;--ac:#6b4fc4;--tx:#2b2540;--mu:#6a6482;--bd:#d9d1ee;--ok:#1f6b3e;--okb:#e2f4e9;--wn:#8a5300;--wnb:#fff1d6;--bad:#a3261f;--badb:#fde5e3;
+color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+header{background:var(--lav);border-bottom:1px solid var(--lav2)}
+.wrap{max-width:900px;margin:0 auto;padding:20px 16px}
+h1{font-size:1.6rem;margin:0 0 6px;color:var(--ac)}
+h2{font-size:1.4rem;margin:0 0 12px}
+h3{font-size:1.05rem;margin:0 0 12px}
+[tabindex="-1"]:focus{outline:none}
+p{margin:0 0 10px}
+.mu{color:var(--mu)}
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.usr{display:flex;align-items:center;gap:10px}
+.av{width:40px;height:40px;border-radius:50%;background:var(--ac);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.1rem;flex:none}
+.who{line-height:1.25;font-size:.9rem;word-break:break-all}
+.steps{display:flex;gap:8px;list-style:none;margin:14px 0 0;padding:0;flex-wrap:wrap;font-size:.9rem}
+.steps li{padding:4px 12px;border-radius:99px;background:#fff;border:1px solid var(--lav2);color:var(--mu)}
+.steps li[aria-current=step]{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:0;padding:0;list-style:none}
+.stats li{background:var(--lav);border:1px solid var(--lav2);border-radius:8px;padding:10px 12px;font-size:.9rem;color:var(--mu)}
+.stats b{display:block;font-size:1.6rem;color:var(--tx)}
+.panel{background:#fff;border:1px solid var(--bd);border-radius:8px;padding:16px;margin-top:16px}
+label{display:block;font-weight:600;margin:10px 0 4px}
+input,textarea,select{width:100%;font:inherit;color:var(--tx);background:#fff;border:1px solid var(--bd);border-radius:6px;padding:10px 12px}
+input[type=file]{padding:8px}
+textarea{min-height:120px;resize:vertical}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+button{font:inherit;font-weight:600;border-radius:6px;border:1px solid var(--ac);padding:10px 16px;cursor:pointer;background:var(--ac);color:#fff;min-height:44px}
+button.sec{background:#fff;color:var(--ac)}
+button.sm{min-height:36px;padding:6px 12px}
+button:disabled{opacity:.5;cursor:wait}
+.tag{display:inline-block;font-weight:600;padding:2px 10px;border-radius:99px;font-size:.85rem;white-space:nowrap}
+.tag.u{background:var(--okb);color:var(--ok)}.tag.f{background:var(--wnb);color:var(--wn)}.tag.r{background:var(--badb);color:var(--bad)}
+.card{border:1px solid var(--bd);background:var(--lav);border-radius:6px;padding:10px 12px;margin-top:8px}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:0 0 12px}
+.sum div{background:var(--lav);border:1px solid var(--lav2);border-radius:8px;padding:8px 10px;font-size:.85rem;color:var(--mu)}
+.sum b{display:block;font-size:1.4rem;color:var(--tx)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:520px;font-size:.92rem}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--lav2);vertical-align:top}
+th{background:var(--lav);font-weight:600}
+#login{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--lav);padding:16px}
+.box{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:24px;width:100%;max-width:380px}
+.tabs{display:flex;gap:6px;margin:14px 0 4px}
+.tabs button{flex:1;background:#fff;color:var(--ac)}
+.tabs button[aria-pressed=true]{background:var(--ac);color:#fff}
+.err{color:var(--bad);min-height:1.5em;margin:8px 0 0}
+.err.okmsg{color:var(--ok)}
+.banner{background:var(--badb);color:var(--bad);border:1px solid var(--bad);border-radius:6px;padding:10px 12px;margin-bottom:12px}
+</style>
+</head>
+<body>
+
+<div id="login">
+<div class="box">
+<h1>Data Redundancy Removal System</h1>
+<p class="mu">Sign in to manage your records.</p>
+<div class="tabs"><button type="button" id="tIn" aria-pressed="true">Sign in</button><button type="button" id="tUp" aria-pressed="false">Create account</button></div>
+<form id="lf" novalidate>
+<label for="user">Email</label>
+<input id="user" type="email" autocomplete="email">
+<label for="pass">Password</label>
+<input id="pass" type="password" autocomplete="current-password">
+<p class="err" id="err" role="alert"></p>
+<div class="row" style="margin-top:6px"><button type="submit" id="lbtn" style="width:100%">Sign in</button></div>
+</form>
+<p class="mu" style="margin:14px 0 0;font-size:.85rem">Your account and records are stored in your Supabase database.</p>
+</div>
+</div>
+
+<div id="app" hidden>
+<header><div class="wrap">
+<div class="top"><div><h1>Data Redundancy Removal System</h1><p class="mu" style="margin:0">Only unique, verified records are added.</p></div>
+<div class="usr"><span class="av" id="av" aria-hidden="true">?</span><span class="who"><b id="who"></b><br><span class="mu">Supabase account</span></span><button class="sec sm" id="out" type="button">Sign out</button></div></div>
+<ol class="steps" aria-label="Progress"><li>1. Login</li><li id="st2" aria-current="step">2. Add records</li><li id="st3">3. Result</li></ol>
+</div></header>
+
+<main class="wrap">
+<p class="banner" id="banner" role="alert" hidden></p>
+
+<div id="pAdd">
+<h2 id="hAdd" tabindex="-1">Add records</h2>
+<div class="tabs" role="group" aria-label="Choose how to add records"><button type="button" id="mOne" aria-pressed="true">Add one by one</button><button type="button" id="mImp" aria-pressed="false">Import Excel sheet</button></div>
+
+<section class="panel" id="pOne" aria-labelledby="h-check">
+<h3 id="h-check">Add one record</h3>
+<form id="f" novalidate>
+<label for="name">Full name</label>
+<input id="name" autocomplete="off">
+<label for="email">Email</label>
+<input id="email" type="email" autocomplete="off">
+<label for="phone">Phone (10 digits)</label>
+<input id="phone" inputmode="tel" autocomplete="off">
+<p class="err" id="ferr" role="alert"></p>
+<div class="row" style="margin-top:6px"><button type="submit">Submit</button></div>
+</form>
+</section>
+
+<section class="panel" id="pImp" aria-labelledby="h-bulk" hidden>
+<h3 id="h-bulk">Import an Excel sheet or list</h3>
+<label for="file">Choose an Excel file (.xlsx, .xls), CSV or text file</label>
+<input id="file" type="file" accept=".xlsx,.xls,.csv,.txt,text/csv,text/plain">
+<div id="shWrap" hidden><label for="sheet">Sheet to check</label><select id="sheet"></select></div>
+<p class="mu" id="istat" role="status" style="margin:8px 0 0"></p>
+<label for="bulk">Or copy the rows with column headers from Excel or Google Sheets and paste here</label>
+<textarea id="bulk" placeholder="Name&#9;Email&#9;Phone&#10;Meera Nair&#9;meera.nair@example.com&#9;9811122233"></textarea>
+<p class="err" id="ierr" role="alert"></p>
+<div class="row" style="margin-top:6px"><button type="button" id="runBulk">Submit</button><button type="button" class="sec" id="clr">Clear</button></div>
+</section>
+</div>
+
+<div id="pRes" hidden>
+<h2 id="hRes" tabindex="-1">Result</h2>
+<ul class="stats" aria-label="Totals">
+<li><b id="sDb">0</b>Records in database</li>
+<li><b id="sSub">0</b>Checked this session</li>
+<li><b id="sRed">0</b>Duplicate or redundant</li>
+<li><b id="sFp">0</b>False positives</li>
+</ul>
+
+<section class="panel" aria-labelledby="h-rep">
+<h3 id="h-rep">Report for your last submission</h3>
+<div id="result"></div>
+</section>
+
+<section class="panel" aria-labelledby="h-q">
+<h3 id="h-q">Review queue</h3>
+<p class="mu">False positives closely resemble an existing record but differ slightly in values. Verify to keep them, or reject them.</p>
+<div id="queue"></div>
+</section>
+
+<section class="panel" aria-labelledby="h-db">
+<h3 id="h-db">Database</h3>
+<div class="scroll"><table><thead><tr id="dbHead"></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+
+<div class="row"><button id="again" type="button">Add more records</button><button class="sec" id="reset" type="button">Delete all my records</button></div>
+</div>
+</main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+(function(){
+var SUPABASE_URL='https://heguozvyhrtxhpjcfqjy.supabase.co';
+var SUPABASE_KEY='sb_publishable_VN1D0Oh1pU9vkM7LGr11dA_YmsAbYt4';
+
+var $=function(i){return document.getElementById(i)};
+var EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+var configured=SUPABASE_URL.indexOf('YOUR_')!==0&&SUPABASE_KEY.indexOf('YOUR_')!==0;
+var sb=null;try{if(configured)sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY)}catch(e){}
+var S={db:[],st:{sub:0,add:0,red:0,fp:0},last:null};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function lock(on){Array.prototype.forEach.call(document.querySelectorAll('button'),function(b){b.disabled=on})}
+function banner(t){$('banner').textContent=t||'';$('banner').hidden=!t}
+function say(t,ok){var e=$('err');e.textContent=t;e.className=ok?'err okmsg':'err'}
+
+function go(p){banner('');$('pAdd').hidden=p!=='add';$('pRes').hidden=p!=='res';$('st2').removeAttribute('aria-current');$('st3').removeAttribute('aria-current');$(p==='add'?'st2':'st3').setAttribute('aria-current','step');window.scrollTo(0,0);$(p==='add'?'hAdd':'hRes').focus()}
+function mode2(m){$('mOne').setAttribute('aria-pressed',m==='one');$('mImp').setAttribute('aria-pressed',m==='imp');$('pOne').hidden=m!=='one';$('pImp').hidden=m!=='imp'}
+$('mOne').onclick=function(){mode2('one')};$('mImp').onclick=function(){mode2('imp')};
+$('again').onclick=function(){go('add')};
+
+function getPayload(row){
+  if(row&&row.data&&typeof row.data==='object'&&!Array.isArray(row.data))return row.data;
+  var out={},k;
+  if(row&&typeof row==='object'){
+    for(k in row){
+      if(k!=='id'&&k!=='user_id'&&k!=='created_at'&&k!=='data'&&k!=='status'&&k!=='note')out[k]=row[k];
+    }
+  }
+  return out;
+}
+function getStatus(row){
+  var d=getPayload(row);
+  return row.status||d._status||'verified';
+}
+function getNote(row){
+  var d=getPayload(row);
+  return row.note||d._note||'';
+}
+function cleanFields(obj){
+  var out={},k,v,hasVal=false;
+  for(k in obj){
+    var key=String(k||'').trim();
+    if(!key||key.charAt(0)==='_')continue;
+    v=obj[k]==null?'':String(obj[k]).trim();
+    out[key]=v;
+    if(v!=='')hasVal=true;
+  }
+  return hasVal?out:null;
+}
+function collectKeys(items){
+  var keys=[],seen={},k;
+  items.forEach(function(obj){
+    if(!obj||typeof obj!=='object')return;
+    for(k in obj){
+      if(!seen[k]&&k.charAt(0)!=='_'){seen[k]=true;keys.push(k)}
+    }
+  });
+  return keys;
+}
+function summaryText(obj){
+  var parts=[],k;
+  for(k in obj){
+    if(obj[k]!=='')parts.push(k+': '+obj[k]);
+  }
+  return parts.join(', ')||'(empty)';
+}
+
+async function loadDB(){
+  var all=[],from=0,r;
+  for(;;){
+    r=await sb.from('records').select('*').order('id',{ascending:true}).range(from,from+999);
+    if(r.error)throw r.error;
+    all=all.concat(r.data||[]);
+    if(!r.data||r.data.length<1000)break;
+    from+=1000;
+  }
+  S.db=all;
+}
+
+var mode='in';
+function setMode(m){mode=m;$('tIn').setAttribute('aria-pressed',m==='in');$('tUp').setAttribute('aria-pressed',m==='up');$('lbtn').textContent=m==='in'?'Sign in':'Create account';$('pass').autocomplete=m==='in'?'current-password':'new-password';say('')}
+$('tIn').onclick=function(){setMode('in')};$('tUp').onclick=function(){setMode('up')};
+$('lf').addEventListener('submit',async function(e){e.preventDefault();
+if(!sb){say('Setup needed: add your Supabase Project URL and publishable key at the top of the script.');return}
+var u=$('user').value.trim().toLowerCase(),p=$('pass').value;
+if(!EMAIL.test(u)){say('Enter a valid email address.');return}
+if(p.length<6){say('Password must have at least 6 characters.');return}
+say('Please wait…',true);lock(true);
+try{var r=mode==='up'?await sb.auth.signUp({email:u,password:p}):await sb.auth.signInWithPassword({email:u,password:p});
+if(r.error){say(r.error.message);return}
+if(!r.data.session){setMode('in');say('Account created. Check your email to confirm it, then sign in.',true);return}
+await enter(r.data.user)}
+catch(x){say('Could not reach Supabase. Check your internet connection and Project URL.')}
+finally{lock(false)}});
+async function enter(user){
+try{await loadDB()}catch(x){say('Could not load your records: '+x.message+'. Did you run the SQL setup?');return}
+$('login').hidden=true;$('app').hidden=false;$('who').textContent=user.email;$('av').textContent=user.email.charAt(0).toUpperCase();$('pass').value='';say('');render();go('add')}
+$('out').onclick=async function(){try{await sb.auth.signOut()}catch(e){}
+S={db:[],st:{sub:0,add:0,red:0,fp:0},last:null};$('app').hidden=true;$('login').hidden=false;$('user').value='';setMode('in');$('user').focus()};
+
+var nV=function(s){return String(s==null?'':s).trim().toLowerCase().replace(/\s+/g,' ')};
+function lev(a,b){var m=a.length,n=b.length,d=[],i,j;for(i=0;i<=m;i++){d[i]=[i]}for(j=1;j<=n;j++)d[0][j]=j;for(i=1;i<=m;i++)for(j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[m][n]}
+function sim(a,b){var L=Math.max(a.length,b.length);return L?1-lev(a,b)/L:1}
+function canonObj(obj){
+  var keys=Object.keys(obj).sort();
+  return keys.map(function(k){return nV(k)+'='+nV(obj[k])}).join('|');
+}
+function validateDynamic(obj){
+  var clean=cleanFields(obj);
+  if(!clean)return'Enter at least one non-empty field.';
+  return'';
+}
+function idl(m){return typeof m.id==='number'?'record #'+m.id:m.id}
+function classifyDynamic(obj){
+  var cNew=canonObj(obj),fp=null,i,x,xd,cOld,s;
+  for(i=0;i<S.db.length;i++){
+    x=S.db[i];
+    xd=getPayload(x);
+    cOld=canonObj(xd);
+    if(cOld===cNew){
+      return{t:'r',d:true,m:x,why:'This exact record already exists.'};
+    }
+    s=sim(cNew,cOld);
+    if(s>=0.85&&(!fp||s>fp.s)){
+      fp={t:'f',m:x,s:s,why:'Values are '+Math.round(s*100)+'% similar to an existing record.'};
+    }
+  }
+  return fp||{t:'u'};
+}
+
+async function batch(list){lock(true);
+try{var L={n:0,a:0,dp:0,r:0,f:0,bad:0,rows:[]},add=[];
+list.forEach(function(rawRec){
+  L.n++;
+  var rec=cleanFields(rawRec)||{};
+  var er=validateDynamic(rec),c,payload,status,note;
+  if(er){L.bad++;L.rows.push({n:L.n,rec:rec,t:'x',why:er});return}
+  S.st.sub++;c=classifyDynamic(rec);
+  if(c.t==='r'){
+    S.st.red++;if(c.d)L.dp++;else L.r++;
+    L.rows.push({n:L.n,rec:rec,t:c.d?'d':'r',why:c.why+' Matches '+idl(c.m)+' ('+summaryText(getPayload(c.m))+').'});
+    return;
+  }
+  payload=Object.assign({},rec);
+  if(c.t==='f'){
+    S.st.fp++;L.f++;status='pending';note='Similar to '+idl(c.m)+' ('+summaryText(getPayload(c.m))+')';
+    payload._status=status;payload._note=note;
+    L.rows.push({n:L.n,rec:rec,t:'f',why:c.why+' Closest: '+idl(c.m)+'. Waiting in the review queue.'});
+  }else{
+    status='verified';note='';payload._status=status;L.a++;
+    L.rows.push({n:L.n,rec:rec,t:'u',why:'Saved to the database.'});
+  }
+  var dbRow={data:payload};
+  add.push({row:L.rows.length-1,dbRow:dbRow});
+  S.db.push({id:'row '+L.n+' of this import',data:payload,status:status,note:note});
+});
+if(add.length){
+  var r=await sb.from('records').insert(add.map(function(a){return a.dbRow}));
+  if(r.error){
+    for(var i=0;i<add.length;i++){
+      var r1=await sb.from('records').insert(add[i].dbRow);
+      if(r1.error){
+        var w=L.rows[add[i].row];
+        if(w.t==='u')L.a--;else L.f--;
+        w.t='r';L.r++;w.why='Not saved: '+r1.error.message;
+      }
+    }
+  }
+}
+S.st.add+=L.a;await loadDB();S.last=L;render();go('res')}
+catch(x){try{await loadDB()}catch(e){}render();banner('Could not save to Supabase: '+(x.message||x))}
+finally{lock(false)}}
+
+var lab={u:'Unique',d:'Duplicate',r:'Redundant',f:'False positive',x:'Mistake'};
+function rep(L){
+  var rowKeys=collectKeys(L.rows.map(function(x){return x.rec}));
+  var cols=rowKeys.length?rowKeys:['Value'];
+  return'<div class="sum"><div><b>'+L.n+'</b>Rows checked</div><div><b>'+L.a+'</b>Unique, saved</div><div><b>'+L.dp+'</b>Duplicates</div><div><b>'+L.r+'</b>Redundant</div><div><b>'+L.f+'</b>False positives</div><div><b>'+L.bad+'</b>Mistakes</div></div><div class="scroll"><table><thead><tr><th scope="col">Row</th>'+
+    cols.map(function(c){return'<th scope="col">'+esc(c)+'</th>'}).join('')+
+    '<th scope="col">Status</th><th scope="col">Reason</th></tr></thead><tbody>'+
+    L.rows.map(function(x){
+      var vals=rowKeys.length?rowKeys.map(function(c){return'<td>'+esc(x.rec[c]||'')+'</td>'}).join(''):'<td>'+esc(summaryText(x.rec))+'</td>';
+      return'<tr><td>'+x.n+'</td>'+vals+'<td><span class="tag '+(x.t==='x'||x.t==='d'?'r':x.t)+'">'+lab[x.t]+'</span></td><td>'+esc(x.why)+'</td></tr>';
+    }).join('')+'</tbody></table></div>';
+}
+function render(){
+  var ok=S.db.filter(function(x){return getStatus(x)==='verified'});
+  var q=S.db.filter(function(x){return getStatus(x)==='pending'});
+  var payloads=ok.map(function(x){return getPayload(x)});
+  var cols=collectKeys(payloads);
+  $('sDb').textContent=ok.length;$('sSub').textContent=S.st.sub;$('sRed').textContent=S.st.red;$('sFp').textContent=S.st.fp;
+  $('result').innerHTML=S.last?rep(S.last):'<p class="mu">No submission yet.</p>';
+  if(!cols.length){
+    $('dbHead').innerHTML='<th scope="col">ID</th><th scope="col">Data</th>';
+    $('rows').innerHTML=ok.length?ok.map(function(x){return'<tr><td>'+esc(x.id)+'</td><td>'+esc(summaryText(getPayload(x)))+'</td></tr>'}).join(''):'<tr><td colspan="2" class="mu">No records yet. Add one or import a sheet.</td></tr>';
+  }else{
+    $('dbHead').innerHTML='<th scope="col">ID</th>'+cols.map(function(c){return'<th scope="col">'+esc(c)+'</th>'}).join('');
+    $('rows').innerHTML=ok.map(function(x){
+      var p=getPayload(x);
+      return'<tr><td>'+esc(x.id)+'</td>'+cols.map(function(c){return'<td>'+esc(p[c]||'')+'</td>'}).join('')+'</tr>';
+    }).join('');
+  }
+  $('queue').innerHTML=q.length?q.map(function(x){
+    return'<div class="card"><b>'+esc(summaryText(getPayload(x)))+'</b><br><span class="mu">'+esc(getNote(x))+'</span><div class="row" style="margin-top:8px"><button class="sm" data-v="'+esc(x.id)+'" type="button">Verify and keep</button><button class="sm sec" data-x="'+esc(x.id)+'" type="button">Reject</button></div></div>';
+  }).join(''):'<p class="mu">Nothing to review.</p>';
+}
+
+$('f').addEventListener('submit',function(e){
+  e.preventDefault();
+  var r={Name:$('name').value,Email:$('email').value,Phone:$('phone').value};
+  var er=validateDynamic(r);
+  if(er){$('ferr').textContent=er;return}
+  $('ferr').textContent='';$('f').reset();batch([r]);
+});
+
+function parseDynamic(text){
+  var lines=text.split(/\r?\n/).filter(function(l){return l.trim()});
+  if(!lines.length)return[];
+  var sp=/\t/.test(text)?/\t/:/[,;]/;
+  var rows=lines.map(function(l){return l.split(sp).map(function(s){return s.trim()})});
+  var headers=rows[0].map(function(h,idx){return h||('Column '+(idx+1))});
+  var out=[];
+  for(var i=1;i<rows.length;i++){
+    var obj={},has=false;
+    for(var j=0;j<headers.length;j++){
+      var v=rows[i][j]==null?'':String(rows[i][j]).trim();
+      obj[headers[j]]=v;
+      if(v!=='')has=true;
+    }
+    if(has)out.push(obj);
+  }
+  return out;
+}
+
+var wb=null;
+function loadSheet(name){
+  if(!wb||!name)return;
+  var ws=wb.Sheets[name];
+  var rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+  rows=rows.filter(function(r){return r.some(function(c){return String(c||'').tr
